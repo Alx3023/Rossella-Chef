@@ -10,7 +10,7 @@
     
     <!-- iOS meta tags -->
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translational">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="ROSSELLA CHEF">
     
     <!-- Apple Touch Icons -->
@@ -35,6 +35,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.2/mammoth.browser.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/idb@7.1.1/build/umd.js"></script>
     
     <style>
         /* ===== RESET & VARIABILI ===== */
@@ -90,7 +91,7 @@
             --safe-area-inset-bottom: env(safe-area-inset-bottom);
         }
 
-        /* Dark mode - tutto perfettamente bilanciato */
+        /* Dark mode */
         [data-theme="dark"] {
             --bg: #0b1120;
             --surface: #1a2234;
@@ -119,7 +120,7 @@
             -moz-osx-font-smoothing: grayscale;
         }
 
-        /* ===== ANIMAZIONI WOW ===== */
+        /* ===== ANIMAZIONI ===== */
         @keyframes float {
             0%, 100% { transform: translateY(0) rotate(0deg); }
             50% { transform: translateY(-8px) rotate(2deg); }
@@ -160,7 +161,7 @@
             to { transform: translateX(100%); opacity: 0; }
         }
 
-        /* ===== HEADER PROFESSIONALE ===== */
+        /* ===== HEADER ===== */
         .app-header {
             background: var(--surface);
             backdrop-filter: blur(12px);
@@ -478,7 +479,7 @@
             margin: 2rem 0;
         }
 
-        /* ===== CARD PROFESSIONALE CON ANTEPRIMA ===== */
+        /* ===== CARD ===== */
         .card {
             background: var(--card-bg);
             border-radius: var(--radius-lg);
@@ -503,7 +504,6 @@
             border-color: var(--primary);
         }
 
-        /* Image container con anteprima */
         .card-image-container {
             width: 100%;
             height: 220px;
@@ -541,7 +541,6 @@
             animation: float 3s ease-in-out infinite;
         }
 
-        /* Anteprima rapida - overlay al hover */
         .card-preview-overlay {
             position: absolute;
             top: 0;
@@ -589,7 +588,6 @@
             backdrop-filter: blur(4px);
         }
 
-        /* Badge sulla card - tutti leggibili */
         .card-badge {
             position: absolute;
             top: 1rem;
@@ -644,7 +642,6 @@
             border: 1px solid rgba(255,255,255,0.2);
         }
 
-        /* Contenuto card */
         .card-content {
             padding: 1.5rem;
             flex: 1;
@@ -845,7 +842,7 @@
             padding: 2rem;
         }
 
-        /* ===== PHOTO UPLOAD AREA - SENZA LIMITI ===== */
+        /* ===== PHOTO UPLOAD AREA ===== */
         .photo-upload-area {
             border: 3px dashed var(--border);
             border-radius: var(--radius-lg);
@@ -1304,6 +1301,54 @@
             color: var(--primary);
         }
 
+        /* ===== BACKUP BUTTON STYLE ===== */
+        .btn-icon i.fa-database {
+            color: var(--primary);
+        }
+
+        .btn-icon:hover i.fa-database {
+            color: white;
+        }
+
+        /* ===== STORAGE INFO ===== */
+        .storage-info {
+            background: var(--surface-hover);
+            padding: 1rem;
+            border-radius: var(--radius);
+            margin-bottom: 2rem;
+        }
+
+        .storage-bar {
+            height: 10px;
+            background: var(--border);
+            border-radius: var(--radius-full);
+            margin-top: 0.5rem;
+            overflow: hidden;
+        }
+
+        .storage-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), var(--primary-light));
+            border-radius: var(--radius-full);
+            transition: width 0.3s ease;
+        }
+
+        /* ===== INDEXEDDB STORAGE ===== */
+        .db-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            padding: 0.5rem;
+            background: var(--surface-hover);
+            border-radius: var(--radius);
+            font-size: 0.9rem;
+        }
+
+        .db-status i {
+            color: var(--primary);
+        }
+
         /* ===== RESPONSIVE ===== */
         @media (max-width: 1024px) {
             .header-content {
@@ -1422,6 +1467,10 @@
                 
                 <button class="btn-icon" onclick="openArchiveModal()" title="Archivio completo">
                     <i class="fas fa-archive"></i>
+                </button>
+                
+                <button class="btn-icon" onclick="showBackupDialog()" title="Backup/Ripristino">
+                    <i class="fas fa-database"></i>
                 </button>
             </div>
 
@@ -1553,7 +1602,7 @@
                 <form id="recipeForm" onsubmit="saveRecipe(event)">
                     <input type="hidden" id="recipeId">
                     
-                    <!-- Photo Upload Section - SENZA LIMITI -->
+                    <!-- Photo Upload Section -->
                     <div class="photo-upload-area" onclick="document.getElementById('recipeImageInput').click()">
                         <i class="fas fa-camera"></i>
                         <p><strong>Aggiungi foto del piatto</strong></p>
@@ -1674,8 +1723,243 @@
         // Configurazione PDF.js
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
+        // ===== CONFIGURAZIONE INDEXEDDB =====
+        const DB_NAME = 'RossellaChefDB';
+        const DB_VERSION = 1;
+        const RECIPES_STORE = 'recipes';
+        const RATINGS_STORE = 'ratings';
+        const NOTES_STORE = 'notes';
+        const ARCHIVE_STORE = 'archive';
+
+        let db = null;
+
+        // ===== FUNZIONI PER INDEXEDDB =====
+        async function initDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+                request.onerror = () => {
+                    console.error('Errore apertura IndexedDB');
+                    reject(request.error);
+                };
+
+                request.onsuccess = () => {
+                    db = request.result;
+                    console.log('✅ IndexedDB aperto con successo');
+                    resolve(db);
+                };
+
+                request.onupgradeneeded = (event) => {
+                    const db = event.target.result;
+                    
+                    // Crea gli object store se non esistono
+                    if (!db.objectStoreNames.contains(RECIPES_STORE)) {
+                        const recipeStore = db.createObjectStore(RECIPES_STORE, { keyPath: 'id' });
+                        recipeStore.createIndex('category', 'category', { unique: false });
+                        recipeStore.createIndex('name', 'name', { unique: false });
+                        console.log('✅ Store ricette creato');
+                    }
+                    
+                    if (!db.objectStoreNames.contains(RATINGS_STORE)) {
+                        db.createObjectStore(RATINGS_STORE, { keyPath: 'recipeId' });
+                        console.log('✅ Store valutazioni creato');
+                    }
+                    
+                    if (!db.objectStoreNames.contains(NOTES_STORE)) {
+                        const notesStore = db.createObjectStore(NOTES_STORE, { keyPath: 'id', autoIncrement: true });
+                        notesStore.createIndex('recipeId', 'recipeId', { unique: false });
+                        console.log('✅ Store note creato');
+                    }
+                    
+                    if (!db.objectStoreNames.contains(ARCHIVE_STORE)) {
+                        db.createObjectStore(ARCHIVE_STORE, { keyPath: 'id' });
+                        console.log('✅ Store archivio creato');
+                    }
+                };
+            });
+        }
+
+        // ===== FUNZIONI CRUD PER INDEXEDDB =====
+        async function saveRecipeToDB(recipe) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([RECIPES_STORE], 'readwrite');
+                const store = transaction.objectStore(RECIPES_STORE);
+                const request = store.put(recipe);
+
+                request.onsuccess = () => {
+                    console.log('✅ Ricetta salvata in IndexedDB');
+                    resolve();
+                };
+
+                request.onerror = () => {
+                    console.error('❌ Errore salvataggio in IndexedDB:', request.error);
+                    reject(request.error);
+                };
+            });
+        }
+
+        async function getAllRecipesFromDB() {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([RECIPES_STORE], 'readonly');
+                const store = transaction.objectStore(RECIPES_STORE);
+                const request = store.getAll();
+
+                request.onsuccess = () => {
+                    console.log('✅ Ricette caricate da IndexedDB:', request.result.length);
+                    resolve(request.result);
+                };
+
+                request.onerror = () => {
+                    console.error('❌ Errore caricamento da IndexedDB:', request.error);
+                    reject(request.error);
+                };
+            });
+        }
+
+        async function deleteRecipeFromDB(recipeId) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([RECIPES_STORE], 'readwrite');
+                const store = transaction.objectStore(RECIPES_STORE);
+                const request = store.delete(recipeId);
+
+                request.onsuccess = () => {
+                    console.log('✅ Ricetta eliminata da IndexedDB');
+                    resolve();
+                };
+
+                request.onerror = () => {
+                    console.error('❌ Errore eliminazione da IndexedDB:', request.error);
+                    reject(request.error);
+                };
+            });
+        }
+
+        // ===== FUNZIONI PER VALUTAZIONI IN INDEXEDDB =====
+        async function saveRatingToDB(recipeId, rating) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([RATINGS_STORE], 'readwrite');
+                const store = transaction.objectStore(RATINGS_STORE);
+                const request = store.put({ recipeId, rating, date: new Date().toISOString() });
+
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function getAllRatingsFromDB() {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([RATINGS_STORE], 'readonly');
+                const store = transaction.objectStore(RATINGS_STORE);
+                const request = store.getAll();
+
+                request.onsuccess = () => {
+                    const ratings = {};
+                    request.result.forEach(item => {
+                        ratings[item.recipeId] = item.rating;
+                    });
+                    resolve(ratings);
+                };
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // ===== FUNZIONI PER NOTE IN INDEXEDDB =====
+        async function saveNoteToDB(recipeId, noteText) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([NOTES_STORE], 'readwrite');
+                const store = transaction.objectStore(NOTES_STORE);
+                const note = {
+                    recipeId,
+                    text: noteText,
+                    date: new Date().toISOString()
+                };
+                const request = store.add(note);
+
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function getNotesFromDB(recipeId) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([NOTES_STORE], 'readonly');
+                const store = transaction.objectStore(NOTES_STORE);
+                const index = store.index('recipeId');
+                const request = index.getAll(recipeId);
+
+                request.onsuccess = () => {
+                    resolve(request.result);
+                };
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function getAllNotesFromDB() {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([NOTES_STORE], 'readonly');
+                const store = transaction.objectStore(NOTES_STORE);
+                const request = store.getAll();
+
+                request.onsuccess = () => {
+                    const notes = {};
+                    request.result.forEach(note => {
+                        if (!notes[note.recipeId]) notes[note.recipeId] = [];
+                        notes[note.recipeId].push(note);
+                    });
+                    resolve(notes);
+                };
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        // ===== FUNZIONI PER ARCHIVIO IN INDEXEDDB =====
+        async function saveToArchiveDB(archiveItem) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([ARCHIVE_STORE], 'readwrite');
+                const store = transaction.objectStore(ARCHIVE_STORE);
+                const request = store.put(archiveItem);
+
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function getAllArchiveFromDB() {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([ARCHIVE_STORE], 'readonly');
+                const store = transaction.objectStore(ARCHIVE_STORE);
+                const request = store.getAll();
+
+                request.onsuccess = () => {
+                    resolve(request.result);
+                };
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function deleteFromArchiveDB(archiveId) {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([ARCHIVE_STORE], 'readwrite');
+                const store = transaction.objectStore(ARCHIVE_STORE);
+                const request = store.delete(archiveId);
+
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function clearArchiveDB() {
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction([ARCHIVE_STORE], 'readwrite');
+                const store = transaction.objectStore(ARCHIVE_STORE);
+                const request = store.clear();
+
+                request.onsuccess = () => resolve();
+                request.onerror = () => reject(request.error);
+            });
+        }
+
         // ===== DATI GLOBALI =====
-        // Inizializza come array vuoti, verranno riempiti dal localStorage
         let recipes = [];
         let ratings = {};
         let notes = {};
@@ -1695,74 +1979,41 @@
         document.documentElement.setAttribute('data-theme', currentTheme);
         updateThemeIcon();
 
-        // ===== FUNZIONE PER CARICARE I DATI DAL LOCALSTORAGE =====
-        function loadDataFromStorage() {
-            try {
-                // Carica le ricette
-                const savedRecipes = localStorage.getItem('recipes');
-                if (savedRecipes) {
-                    recipes = JSON.parse(savedRecipes);
-                    console.log('✅ Ricette caricate dal localStorage:', recipes.length);
-                } else {
-                    recipes = [];
-                    console.log('📝 Nessuna ricetta trovata nel localStorage');
-                }
+        // ===== FUNZIONE PER COMPRIMERE IMMAGINI =====
+        async function compressImage(base64String, maxWidth = 1200, maxHeight = 1200, quality = 0.8) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.src = base64String;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
 
-                // Carica le valutazioni
-                const savedRatings = localStorage.getItem('recipeRatings');
-                if (savedRatings) {
-                    ratings = JSON.parse(savedRatings);
-                }
+                    // Calcola le nuove dimensioni mantenendo l'aspect ratio
+                    if (width > height) {
+                        if (width > maxWidth) {
+                            height = Math.round(height * (maxWidth / width));
+                            width = maxWidth;
+                        }
+                    } else {
+                        if (height > maxHeight) {
+                            width = Math.round(width * (maxHeight / height));
+                            height = maxHeight;
+                        }
+                    }
 
-                // Carica le note
-                const savedNotes = localStorage.getItem('recipeNotes');
-                if (savedNotes) {
-                    notes = JSON.parse(savedNotes);
-                }
+                    canvas.width = width;
+                    canvas.height = height;
 
-                // Carica l'archivio
-                const savedArchive = localStorage.getItem('archive');
-                if (savedArchive) {
-                    archive = JSON.parse(savedArchive);
-                }
-            } catch (error) {
-                console.error('❌ Errore nel caricamento dei dati:', error);
-                recipes = [];
-                ratings = {};
-                notes = {};
-                archive = [];
-            }
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    // Comprimi l'immagine
+                    const compressedBase64 = canvas.toDataURL('image/jpeg', quality);
+                    resolve(compressedBase64);
+                };
+            });
         }
-
-        // ===== INIZIALIZZAZIONE =====
-        document.addEventListener('DOMContentLoaded', () => {
-            console.log('🚀 Inizializzazione app...');
-            
-            // CARICA I DATI DAL LOCALSTORAGE (questo è fondamentale!)
-            loadDataFromStorage();
-            
-            // Verifica se ci sono ricette, altrimenti carica gli esempi
-            if (recipes.length === 0) {
-                console.log('📝 Nessuna ricetta trovata, carico esempi...');
-                addSampleRecipes();
-            } else {
-                console.log('✅ Ricette caricate:', recipes.length);
-            }
-            
-            // Aggiorna la UI con le ricette (che ora sono caricate)
-            loadRecipes();
-            updateStats();
-            initFilterChips();
-            initKeyboardShortcuts();
-            
-            if (!localStorage.getItem('importFeatureSeen')) {
-                document.getElementById('importBadge').style.display = 'flex';
-            }
-            
-            if ('Notification' in window) {
-                Notification.requestPermission();
-            }
-        });
 
         // ===== FUNZIONI TEMA =====
         function toggleTheme() {
@@ -1816,8 +2067,8 @@
             closeArchiveModal();
         }
 
-        // ===== FUNZIONI IMMAGINI - SENZA LIMITI =====
-        function previewImage(event) {
+        // ===== FUNZIONI IMMAGINI =====
+        async function previewImage(event) {
             const file = event.target.files[0];
             if (file) {
                 if (!file.type.startsWith('image/')) {
@@ -1825,14 +2076,26 @@
                     return;
                 }
 
+                showNotification('Compressione immagine in corso...', 'info');
+
                 const reader = new FileReader();
-                reader.onload = function(e) {
-                    const preview = document.getElementById('imagePreview');
-                    preview.src = e.target.result;
-                    preview.style.display = 'block';
-                    document.getElementById('photoPreviewContainer').style.display = 'block';
-                    currentImageData = e.target.result;
-                    showNotification('Immagine caricata con successo!', 'success');
+                reader.onload = async function(e) {
+                    try {
+                        // Comprimi l'immagine
+                        const compressedImage = await compressImage(e.target.result, 1200, 1200, 0.8);
+                        
+                        const preview = document.getElementById('imagePreview');
+                        preview.src = compressedImage;
+                        preview.style.display = 'block';
+                        document.getElementById('photoPreviewContainer').style.display = 'block';
+                        currentImageData = compressedImage;
+                        
+                        showNotification('Immagine caricata con successo!', 'success');
+                        
+                    } catch (error) {
+                        console.error('Errore compressione:', error);
+                        showNotification('Errore durante la compressione dell\'immagine', 'error');
+                    }
                 };
                 reader.readAsDataURL(file);
             }
@@ -1847,70 +2110,143 @@
             showNotification('Immagine rimossa', 'info');
         }
 
-        // ===== RICETTE DI ESEMPIO =====
-        function addSampleRecipes() {
-            // Controllo di sicurezza: se ci sono già ricette, non fare nulla
-            if (recipes.length > 0) {
-                console.log('ℹ️ Ricette già presenti, non aggiungo esempi');
-                return;
+        // ===== FUNZIONE PER CARICARE I DATI DA INDEXEDDB =====
+        async function loadDataFromDB() {
+            try {
+                showNotification('Caricamento dati in corso...', 'info');
+                
+                // Carica le ricette
+                recipes = await getAllRecipesFromDB();
+                console.log('✅ Ricette caricate da IndexedDB:', recipes.length);
+                
+                // Carica le valutazioni
+                ratings = await getAllRatingsFromDB();
+                
+                // Carica le note
+                notes = await getAllNotesFromDB();
+                
+                // Carica l'archivio
+                archive = await getAllArchiveFromDB();
+                
+                console.log('✅ Tutti i dati caricati con successo da IndexedDB');
+                
+                // Aggiorna l'UI
+                updateUI();
+                
+                showNotification('Dati caricati con successo!', 'success');
+                
+            } catch (error) {
+                console.error('❌ Errore nel caricamento dei dati:', error);
+                recipes = [];
+                ratings = {};
+                notes = {};
+                archive = [];
+                showNotification('Errore nel caricamento dei dati', 'error');
             }
+        }
+
+        // ===== FUNZIONE PER AGGIORNARE L'INTERFACCIA =====
+        function updateUI() {
+            console.log('🔄 Aggiornamento UI con', recipes.length, 'ricette');
+            loadRecipes();
+            updateStats();
+            initFilterChips();
+        }
+
+        // ===== INIZIALIZZAZIONE =====
+        async function initializeApp() {
+            console.log('🚀 Inizializzazione app...');
             
-            const sampleRecipes = [
-                {
-                    id: '1',
-                    name: 'Pasta alla Carbonara',
-                    category: 'Primi',
-                    time: '20 min',
-                    servings: '4 persone',
-                    difficulty: 'Media',
-                    ingredients: '400g spaghetti\n200g guanciale\n4 uova\n100g pecorino romano\nPepe nero q.b.',
-                    instructions: '1. Tagliare il guanciale a striscioline e rosolarlo in padella senza olio fino a renderlo croccante.\n2. In una ciotola, mescolare le uova con il pecorino grattugiato e abbondante pepe nero.\n3. Cuocere la pasta in acqua salata.\n4. Scolare la pasta al dente e saltarla in padella con il guanciale.\n5. Togliere dal fuoco e aggiungere il composto di uova, mescolando velocemente.\n6. Servire con altro pecorino e pepe.',
-                    links: [
-                        'https://www.youtube.com/watch?v=3AadKxZlJ-k',
-                        'https://www.giallozafferano.it/ricerca-ricette/carbonara/'
-                    ],
-                    description: 'La vera carbonara romana, cremosa e saporita',
-                    image: 'https://images.unsplash.com/photo-1612874742237-6526221588e3?w=400&auto=format',
-                    dateAdded: new Date().toISOString()
-                },
-                {
-                    id: '2',
-                    name: 'Tiramisù Classico',
-                    category: 'Dolci',
-                    time: '40 min + riposo',
-                    servings: '6 persone',
-                    difficulty: 'Facile',
-                    ingredients: '500g mascarpone\n4 uova\n100g zucchero\n300g savoiardi\nCaffè q.b.\nCacao amaro',
-                    instructions: '1. Preparare il caffè e lasciarlo raffreddare.\n2. Separare i tuorli dagli albumi.\n3. Montare i tuorli con lo zucchero fino ad ottenere un composto chiaro e spumoso.\n4. Aggiungere il mascarpone e mescolare.\n5. Montare gli albumi a neve e incorporarli delicatamente.\n6. Bagnare i savoiardi nel caffè e disporli in una teglia.\n7. Alternare strati di crema e savoiardi.\n8. Spolverare con cacao e riposare in frigo per almeno 4 ore.',
-                    links: [
-                        'https://www.youtube.com/watch?v=tiramisu-tutorial',
-                        'https://ricette.giallozafferano.it/Tiramisu.html'
-                    ],
-                    description: 'Il tiramisù più cremoso e goloso di sempre',
-                    image: 'https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?w=400&auto=format',
-                    dateAdded: new Date().toISOString()
-                },
-                {
-                    id: '3',
-                    name: 'Pizza Margherita',
-                    category: 'Pizze e focacce',
-                    time: '3 ore (lievitazione)',
-                    servings: '2 pizze',
-                    difficulty: 'Media',
-                    ingredients: '500g farina 00\n300ml acqua\n10g sale\n3g lievito di birra\n200g passata di pomodoro\n200g mozzarella\nBasilico q.b.\nOlio evo q.b.',
-                    instructions: '1. Sciogliere il lievito in acqua tiepida.\n2. Impastare con la farina e il sale.\n3. Lasciar lievitare 2 ore.\n4. Stendere l\'impasto.\n5. Aggiungere pomodoro e mozzarella.\n6. Cuocere in forno caldo a 250° per 10 minuti.\n7. Aggiungere basilico e olio a crudo.',
-                    links: [
-                        'https://www.youtube.com/watch?v=pizza-tutorial'
-                    ],
-                    description: 'La vera pizza napoletana fatta in casa',
-                    image: 'https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?w=400&auto=format',
-                    dateAdded: new Date().toISOString()
+            try {
+                // 1. INIZIALIZZA INDEXEDDB
+                await initDB();
+                console.log('✅ IndexedDB inizializzato');
+                
+                // 2. CARICA I DATI DA INDEXEDDB
+                await loadDataFromDB();
+                
+                // 3. INIZIALIZZA SCORCIATOIE TASTIERA
+                initKeyboardShortcuts();
+                
+                // 4. Gestione badge import
+                if (!localStorage.getItem('importFeatureSeen')) {
+                    document.getElementById('importBadge').style.display = 'flex';
                 }
-            ];
+                
+                // 5. Richiedi permessi notifiche
+                if ('Notification' in window && Notification.permission === 'default') {
+                    Notification.requestPermission();
+                }
+                
+                // 6. Mostra messaggio se non ci sono ricette
+                if (recipes.length === 0) {
+                    console.log('📝 Benvenuto! Crea la tua prima ricetta cliccando su "Nuova ricetta"');
+                } else {
+                    console.log('✅ Visualizzazione', recipes.length, 'ricette');
+                }
+                
+            } catch (error) {
+                console.error('❌ Errore inizializzazione:', error);
+                showNotification('Errore durante l\'inizializzazione', 'error');
+            }
+        }
+
+        // Avvia l'app quando il DOM è caricato
+        document.addEventListener('DOMContentLoaded', initializeApp);
+
+        // ===== FUNZIONE SALVATAGGIO =====
+        async function saveRecipe(e) {
+            e.preventDefault();
+            console.log('🚀 Tentativo di salvataggio...');
+
+            const id = document.getElementById('recipeId').value || Date.now().toString();
             
-            recipes = sampleRecipes;
-            localStorage.setItem('recipes', JSON.stringify(recipes));
-            console.log('✅ Ricette di esempio salvate:', recipes.length);
+            // Raccogli i link
+            const linkInputs = document.querySelectorAll('.link-input');
+            const links = Array.from(linkInputs)
+                .map(input => input.value.trim())
+                .filter(link => link && (link.startsWith('http') || link.startsWith('www') || link.startsWith('https')));
+
+            const recipe = {
+                id: id,
+                name: document.getElementById('recipeName').value,
+                category: document.getElementById('recipeCategory').value,
+                time: document.getElementById('recipeTime').value,
+                servings: document.getElementById('recipeServings').value,
+                difficulty: document.getElementById('recipeDifficulty').value,
+                ingredients: document.getElementById('recipeIngredients').value,
+                instructions: document.getElementById('recipeInstructions').value,
+                links: links,
+                description: document.getElementById('recipeDescription').value,
+                image: currentImageData || '',
+                dateAdded: new Date().toISOString(),
+                lastModified: new Date().toISOString()
+            };
+
+            console.log('📝 Ricetta da salvare:', recipe);
+
+            try {
+                // Salva in IndexedDB
+                await saveRecipeToDB(recipe);
+                console.log('✅ Salvataggio completato in IndexedDB');
+                
+                // Aggiorna la variabile locale
+                const index = recipes.findIndex(r => r && r.id === id);
+                if (index >= 0) {
+                    recipes[index] = recipe;
+                } else {
+                    recipes.push(recipe);
+                }
+                
+                showNotification('✅ Ricetta salvata con successo!', 'success');
+                updateUI();
+                closeModal();
+                hapticFeedback();
+                
+            } catch(error) {
+                console.error('❌ Errore salvataggio:', error);
+                showNotification('Errore nel salvataggio: ' + error.message, 'error');
+            }
         }
 
         // ===== CARICAMENTO RICETTE =====
@@ -1920,18 +2256,25 @@
             
             grid.innerHTML = '';
 
+            // Verifica che recipes sia un array
+            if (!Array.isArray(recipes)) {
+                console.error('recipes non è un array, resetto');
+                recipes = [];
+            }
+
+            // Filtra le ricette
             let filtered = recipes;
             if (currentFilter !== 'tutte') {
-                filtered = filtered.filter(r => r.category === currentFilter);
+                filtered = filtered.filter(r => r && r.category === currentFilter);
             }
             if (currentSearchTerm) {
                 const term = currentSearchTerm.toLowerCase();
-                filtered = filtered.filter(r => 
-                    r.name.toLowerCase().includes(term) ||
+                filtered = filtered.filter(r => r && (
+                    (r.name && r.name.toLowerCase().includes(term)) ||
                     (r.ingredients && r.ingredients.toLowerCase().includes(term)) ||
                     (r.description && r.description.toLowerCase().includes(term)) ||
-                    r.category.toLowerCase().includes(term)
-                );
+                    (r.category && r.category.toLowerCase().includes(term))
+                ));
             }
 
             if (filtered.length === 0) {
@@ -1939,14 +2282,16 @@
                     <div style="grid-column: 1/-1; text-align: center; padding: 4rem;">
                         <i class="fas fa-utensils" style="font-size: 4rem; color: var(--primary); opacity: 0.3;"></i>
                         <h3 style="margin-top: 1rem; color: var(--text-primary);">Nessuna ricetta trovata</h3>
-                        <p style="color: var(--text-tertiary);">Crea la tua prima ricetta o importa da file</p>
+                        <p style="color: var(--text-tertiary);">Crea la tua prima ricetta cliccando su "Nuova ricetta"</p>
                     </div>
                 `;
                 return;
             }
 
             filtered.forEach(recipe => {
-                grid.appendChild(createRecipeCard(recipe));
+                if (recipe) {
+                    grid.appendChild(createRecipeCard(recipe));
+                }
             });
 
             updateStats();
@@ -2042,7 +2387,12 @@
             const container = document.getElementById('filterChips');
             if (!container) return;
             
-            const categories = [...new Set(recipes.map(r => r.category))];
+            // Verifica che recipes sia un array
+            if (!Array.isArray(recipes)) {
+                recipes = [];
+            }
+            
+            const categories = [...new Set(recipes.map(r => r ? r.category : null).filter(c => c))];
             container.innerHTML = `
                 <span class="chip active" onclick="filterRecipes('tutte', event)">
                     <i class="fas fa-utensils"></i> Tutte
@@ -2178,59 +2528,15 @@
             document.getElementById('archiveModal').classList.remove('active');
         }
 
-        function saveRecipe(e) {
-            e.preventDefault();
-
-            const id = document.getElementById('recipeId').value || Date.now().toString();
-            
-            const linkInputs = document.querySelectorAll('.link-input');
-            const links = Array.from(linkInputs)
-                .map(input => input.value.trim())
-                .filter(link => link && (link.startsWith('http') || link.startsWith('www') || link.startsWith('https')));
-
-            const recipe = {
-                id,
-                name: document.getElementById('recipeName').value,
-                category: document.getElementById('recipeCategory').value,
-                time: document.getElementById('recipeTime').value,
-                servings: document.getElementById('recipeServings').value,
-                difficulty: document.getElementById('recipeDifficulty').value,
-                ingredients: document.getElementById('recipeIngredients').value,
-                instructions: document.getElementById('recipeInstructions').value,
-                links: links,
-                description: document.getElementById('recipeDescription').value,
-                image: currentImageData || '',
-                dateAdded: id ? (recipes.find(r => r.id === id)?.dateAdded || new Date().toISOString()) : new Date().toISOString(),
-                lastModified: new Date().toISOString()
-            };
-
-            const index = recipes.findIndex(r => r.id === id);
-            if (index >= 0) {
-                recipes[index] = recipe;
-                showNotification('Ricetta aggiornata con successo!', 'success');
-            } else {
-                recipes.push(recipe);
-                showNotification('Nuova ricetta creata!', 'success');
-            }
-
-            // Salva immediatamente nel localStorage
-            localStorage.setItem('recipes', JSON.stringify(recipes));
-            console.log('✅ Ricette salvate nel localStorage:', recipes.length);
-            
-            loadRecipes();
-            updateStats();
-            initFilterChips();
-            closeModal();
-            hapticFeedback();
-        }
-
-        function viewRecipe(id) {
+        async function viewRecipe(id) {
             const recipe = recipes.find(r => r.id === id);
             if (!recipe) return;
 
+            // Carica le note specifiche per questa ricetta da IndexedDB
+            const recipeNotes = await getNotesFromDB(id);
+
             const detail = document.getElementById('recipeDetail');
             const ingredients = recipe.ingredients?.split('\n').map(i => `<li>${i}</li>`).join('') || '<li>Nessun ingrediente</li>';
-            const recipeNotes = notes[id] || [];
             const rating = ratings[id] || 0;
             const stars = '★'.repeat(rating) + '☆'.repeat(5 - rating);
             const hasImage = recipe.image && recipe.image !== '';
@@ -2318,7 +2624,7 @@
                 ` : ''}
 
                 <div class="action-bar">
-                    <button class="action-btn" onclick="openEditModal(${JSON.stringify(recipe).replace(/"/g, '&quot;')})">
+                    <button class="action-btn" onclick='openEditModal(${JSON.stringify(recipe).replace(/'/g, "&#39;")})'>
                         <i class="fas fa-edit"></i> Modifica
                     </button>
                     <button class="action-btn" onclick="addPersonalNote('${recipe.id}')">
@@ -2346,41 +2652,59 @@
         }
 
         // ===== FUNZIONE ELIMINAZIONE RICETTA =====
-        function deleteRecipe(id) {
+        async function deleteRecipe(id) {
             if (confirm('Sei sicura di voler eliminare questa ricetta? Questa azione non può essere annullata.')) {
                 
-                recipes = recipes.filter(r => r.id !== id);
-                localStorage.setItem('recipes', JSON.stringify(recipes));
-                console.log('✅ Ricetta eliminata, ricette rimaste:', recipes.length);
-                
-                loadRecipes();
-                updateStats();
-                initFilterChips();
-                closeViewModal();
-                showNotification('Ricetta eliminata con successo!', 'success');
-                hapticFeedback();
+                try {
+                    // Elimina da IndexedDB
+                    await deleteRecipeFromDB(id);
+                    
+                    // Aggiorna la variabile locale
+                    recipes = recipes.filter(r => r && r.id !== id);
+                    
+                    console.log('✅ Ricetta eliminata, ricette rimaste:', recipes.length);
+                    
+                    updateUI();
+                    closeViewModal();
+                    showNotification('Ricetta eliminata con successo!', 'success');
+                    hapticFeedback();
+                    
+                } catch (error) {
+                    console.error('❌ Errore eliminazione:', error);
+                    showNotification('Errore durante l\'eliminazione', 'error');
+                }
             }
         }
 
-        function rateRecipe(id, value) {
-            ratings[id] = value;
-            localStorage.setItem('recipeRatings', JSON.stringify(ratings));
-            showNotification(`Valutazione ${value}/5 salvata`, 'success');
+        async function rateRecipe(id, value) {
+            try {
+                await saveRatingToDB(id, value);
+                ratings[id] = value;
+                showNotification(`Valutazione ${value}/5 salvata`, 'success');
+            } catch (error) {
+                console.error('Errore salvataggio valutazione:', error);
+                showNotification('Errore nel salvare la valutazione', 'error');
+            }
         }
 
-        function addPersonalNote(id) {
+        async function addPersonalNote(id) {
             const text = prompt('Aggiungi una nota personale:');
             if (!text) return;
             
-            if (!notes[id]) notes[id] = [];
-            notes[id].push({
-                text: text,
-                date: new Date().toISOString(),
-                id: Date.now()
-            });
-            
-            localStorage.setItem('recipeNotes', JSON.stringify(notes));
-            showNotification('Nota aggiunta', 'success');
+            try {
+                await saveNoteToDB(id, text);
+                
+                if (!notes[id]) notes[id] = [];
+                notes[id].push({
+                    text: text,
+                    date: new Date().toISOString()
+                });
+                
+                showNotification('Nota aggiunta', 'success');
+            } catch (error) {
+                console.error('Errore salvataggio nota:', error);
+                showNotification('Errore nel salvare la nota', 'error');
+            }
         }
 
         // ===== TIMER =====
@@ -2554,28 +2878,26 @@
                     if (file.name.endsWith('.json')) {
                         const jsonData = JSON.parse(file.content);
                         
-                        // Se il JSON ha una struttura con proprietà 'recipes'
+                        let newRecipes = [];
                         if (jsonData.recipes && Array.isArray(jsonData.recipes)) {
-                            // Verifica che le ricette non siano già presenti (evita duplicati)
-                            const newRecipes = jsonData.recipes.filter(newRecipe => 
-                                !recipes.some(existingRecipe => existingRecipe.id === newRecipe.id)
-                            );
-                            recipes = [...recipes, ...newRecipes];
-                            imported += newRecipes.length;
-                        } 
-                        // Se è un array diretto di ricette
-                        else if (Array.isArray(jsonData)) {
-                            const newRecipes = jsonData.filter(newRecipe => 
-                                !recipes.some(existingRecipe => existingRecipe.id === newRecipe.id)
-                            );
-                            recipes = [...recipes, ...newRecipes];
-                            imported += newRecipes.length;
+                            newRecipes = jsonData.recipes;
+                        } else if (Array.isArray(jsonData)) {
+                            newRecipes = jsonData;
+                        }
+                        
+                        // Salva ogni nuova ricetta in IndexedDB
+                        for (const newRecipe of newRecipes) {
+                            if (!recipes.some(existingRecipe => existingRecipe && existingRecipe.id === newRecipe.id)) {
+                                await saveRecipeToDB(newRecipe);
+                                recipes.push(newRecipe);
+                                imported++;
+                            }
                         }
                     } else {
                         const recipe = parseTextToRecipe(file.content, file.name);
                         if (recipe) {
-                            // Verifica che la ricetta non sia già presente
-                            if (!recipes.some(r => r.id === recipe.id)) {
+                            if (!recipes.some(r => r && r.id === recipe.id)) {
+                                await saveRecipeToDB(recipe);
                                 recipes.push(recipe);
                                 imported++;
                             }
@@ -2588,12 +2910,10 @@
             
             progressBar.style.width = '100%';
             
-            localStorage.setItem('recipes', JSON.stringify(recipes));
-            console.log('✅ Ricette importate, totale:', recipes.length);
+            // Ricarica i dati da IndexedDB per sicurezza
+            recipes = await getAllRecipesFromDB();
             
-            loadRecipes();
-            updateStats();
-            initFilterChips();
+            updateUI();
             
             setTimeout(() => {
                 progressContainer.style.display = 'none';
@@ -2741,9 +3061,12 @@
         }
 
         // ===== ARCHIVIO =====
-        function openArchiveModal() {
+        async function openArchiveModal() {
             const modal = document.getElementById('archiveModal');
             const list = document.getElementById('archiveList');
+            
+            // Ricarica l'archivio da IndexedDB
+            archive = await getAllArchiveFromDB();
             
             list.innerHTML = archive.map(item => `
                 <div class="archive-item">
@@ -2760,30 +3083,43 @@
             modal.classList.add('active');
         }
 
-        function addToArchive(recipeId) {
+        async function addToArchive(recipeId) {
             const recipe = recipes.find(r => r.id === recipeId);
             if (!recipe) return;
             
-            archive.push({
+            const archiveItem = {
                 id: recipe.id,
                 name: recipe.name,
                 date: new Date().toLocaleDateString(),
                 recipe: recipe
-            });
+            };
             
-            localStorage.setItem('archive', JSON.stringify(archive));
-            showNotification('Ricetta archiviata', 'success');
+            try {
+                await saveToArchiveDB(archiveItem);
+                archive.push(archiveItem);
+                showNotification('Ricetta archiviata', 'success');
+            } catch (error) {
+                console.error('Errore archiviazione:', error);
+                showNotification('Errore durante l\'archiviazione', 'error');
+            }
         }
 
-        function restoreFromArchive(id) {
+        async function restoreFromArchive(id) {
             const item = archive.find(a => a.id === id);
-            if (item && !recipes.find(r => r.id === id)) {
-                recipes.push(item.recipe);
-                localStorage.setItem('recipes', JSON.stringify(recipes));
-                archive = archive.filter(a => a.id !== id);
-                localStorage.setItem('archive', JSON.stringify(archive));
-                loadRecipes();
-                showNotification('Ricetta ripristinata', 'success');
+            if (item && !recipes.find(r => r && r.id === id)) {
+                try {
+                    await saveRecipeToDB(item.recipe);
+                    recipes.push(item.recipe);
+                    
+                    await deleteFromArchiveDB(id);
+                    archive = archive.filter(a => a.id !== id);
+                    
+                    updateUI();
+                    showNotification('Ricetta ripristinata', 'success');
+                } catch (error) {
+                    console.error('Errore ripristino:', error);
+                    showNotification('Errore durante il ripristino', 'error');
+                }
             }
         }
 
@@ -2798,12 +3134,17 @@
             showNotification('Archivio esportato', 'success');
         }
 
-        function clearArchive() {
+        async function clearArchive() {
             if (confirm('Svuotare l\'archivio?')) {
-                archive = [];
-                localStorage.setItem('archive', JSON.stringify(archive));
-                closeArchiveModal();
-                showNotification('Archivio svuotato', 'info');
+                try {
+                    await clearArchiveDB();
+                    archive = [];
+                    closeArchiveModal();
+                    showNotification('Archivio svuotato', 'info');
+                } catch (error) {
+                    console.error('Errore svuotamento archivio:', error);
+                    showNotification('Errore durante lo svuotamento', 'error');
+                }
             }
         }
 
@@ -2834,7 +3175,9 @@
             
             const categories = {};
             recipes.forEach(r => {
-                categories[r.category] = (categories[r.category] || 0) + 1;
+                if (r && r.category) {
+                    categories[r.category] = (categories[r.category] || 0) + 1;
+                }
             });
             
             new Chart(ctx, {
@@ -2858,11 +3201,13 @@
             });
             
             const totalTime = recipes.reduce((acc, r) => {
+                if (!r) return acc;
                 const match = r.time?.match(/\d+/);
                 return acc + (match ? parseInt(match[0]) : 0);
             }, 0);
             
             const avgDifficulty = recipes.reduce((acc, r) => {
+                if (!r) return acc;
                 const val = { 'Facile': 1, 'Media': 2, 'Difficile': 3 }[r.difficulty] || 0;
                 return acc + val;
             }, 0) / recipes.length || 0;
@@ -2880,11 +3225,11 @@
                     </div>
                     <div class="stat-card">
                         <strong>Link totali</strong>
-                        <div class="stat-number">${recipes.reduce((acc, r) => acc + (r.links ? r.links.length : 0), 0)}</div>
+                        <div class="stat-number">${recipes.reduce((acc, r) => acc + (r && r.links ? r.links.length : 0), 0)}</div>
                     </div>
                     <div class="stat-card">
                         <strong>Foto caricate</strong>
-                        <div class="stat-number">${recipes.filter(r => r.image && r.image !== '').length}</div>
+                        <div class="stat-number">${recipes.filter(r => r && r.image && r.image !== '').length}</div>
                     </div>
                 </div>
             `;
@@ -2893,17 +3238,18 @@
         }
 
         // ===== ESPORTAZIONE =====
-        function exportRecipes() {
+        async function exportRecipes() {
             const exportData = {
                 recipes: recipes,
                 ratings: ratings,
                 notes: notes,
+                archive: archive,
                 exportDate: new Date().toISOString(),
                 version: '2.0',
                 stats: {
                     total: recipes.length,
-                    totalLinks: recipes.reduce((acc, r) => acc + (r.links ? r.links.length : 0), 0),
-                    totalPhotos: recipes.filter(r => r.image && r.image !== '').length
+                    totalLinks: recipes.reduce((acc, r) => acc + (r && r.links ? r.links.length : 0), 0),
+                    totalPhotos: recipes.filter(r => r && r.image && r.image !== '').length
                 }
             };
             
@@ -2911,27 +3257,162 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `ricette_rossella_${new Date().toISOString().slice(0,10)}.json`;
+            a.download = `backup_ricette_${new Date().toISOString().slice(0,10)}.json`;
             a.click();
-            showNotification('Ricette esportate con successo!', 'success');
+            showNotification('Backup esportato con successo!', 'success');
+        }
+
+        // ===== FUNZIONE PER IMPORTARE DATI DA BACKUP =====
+        async function importFromBackup(file) {
+            try {
+                const content = await readFileContent(file);
+                const data = JSON.parse(content);
+                
+                if (data.recipes && Array.isArray(data.recipes)) {
+                    // Salva tutte le ricette in IndexedDB
+                    for (const recipe of data.recipes) {
+                        await saveRecipeToDB(recipe);
+                    }
+                    
+                    // Ricarica i dati
+                    recipes = await getAllRecipesFromDB();
+                    ratings = data.ratings || {};
+                    notes = data.notes || {};
+                    archive = data.archive || [];
+                    
+                    // Salva valutazioni e note in IndexedDB
+                    for (const [recipeId, rating] of Object.entries(ratings)) {
+                        await saveRatingToDB(recipeId, rating);
+                    }
+                    
+                    for (const [recipeId, noteList] of Object.entries(notes)) {
+                        for (const note of noteList) {
+                            await saveNoteToDB(recipeId, note.text);
+                        }
+                    }
+                    
+                    for (const archiveItem of archive) {
+                        await saveToArchiveDB(archiveItem);
+                    }
+                    
+                    showNotification('Backup importato con successo!', 'success');
+                    updateUI();
+                    return true;
+                }
+            } catch (error) {
+                console.error('Errore importazione backup:', error);
+                showNotification('Errore durante l\'importazione del backup', 'error');
+                return false;
+            }
+        }
+
+        // ===== BACKUP DIALOG =====
+        function showBackupDialog() {
+            // Calcola lo spazio utilizzato approssimativamente
+            const totalSize = new Blob([JSON.stringify(recipes)]).size;
+            const sizeInMB = (totalSize / 1024 / 1024).toFixed(2);
+            
+            const modalHtml = `
+                <div class="modal" id="backupModal" style="display: flex;">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h2><i class="fas fa-database" style="color:var(--primary);"></i> Backup & Ripristino</h2>
+                            <button class="close-modal" onclick="closeBackupModal()">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="storage-info">
+                                <p><strong>Spazio utilizzato:</strong> ${sizeInMB} MB</p>
+                                <p style="color: var(--text-tertiary); margin-top: 0.5rem;">Con IndexedDB non ci sono limiti di spazio significativi! Puoi aggiungere tutte le foto che vuoi.</p>
+                                <div class="db-status">
+                                    <i class="fas fa-database"></i>
+                                    <span>Storage: IndexedDB (illimitato)</span>
+                                </div>
+                            </div>
+                            
+                            <div style="display: grid; gap: 1rem;">
+                                <button class="action-btn" onclick="exportRecipes()" style="justify-content: center;">
+                                    <i class="fas fa-download"></i> Scarica Backup
+                                </button>
+                                
+                                <div class="import-dropzone" style="padding: 1.5rem;" onclick="document.getElementById('backupFileInput').click()">
+                                    <i class="fas fa-upload"></i>
+                                    <p><strong>Clicca per ripristinare un backup</strong></p>
+                                    <input type="file" id="backupFileInput" accept=".json" style="display:none" onchange="handleBackupFile(event)">
+                                </div>
+                                
+                                <button class="action-btn danger" onclick="clearAllImages()" style="justify-content: center;">
+                                    <i class="fas fa-trash"></i> Rimuovi tutte le immagini
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            const existingModal = document.getElementById('backupModal');
+            if (existingModal) existingModal.remove();
+            
+            document.body.insertAdjacentHTML('beforeend', modalHtml);
+        }
+
+        function closeBackupModal() {
+            const modal = document.getElementById('backupModal');
+            if (modal) modal.remove();
+        }
+
+        async function handleBackupFile(event) {
+            const file = event.target.files[0];
+            if (file) {
+                await importFromBackup(file);
+                closeBackupModal();
+            }
+        }
+
+        async function clearAllImages() {
+            if (confirm('Sei sicura di voler rimuovere TUTTE le immagini? Questa azione non può essere annullata.')) {
+                try {
+                    for (const recipe of recipes) {
+                        if (recipe) {
+                            recipe.image = '';
+                            await saveRecipeToDB(recipe);
+                        }
+                    }
+                    
+                    // Ricarica i dati
+                    recipes = await getAllRecipesFromDB();
+                    
+                    updateUI();
+                    showNotification('Tutte le immagini sono state rimosse', 'success');
+                    closeBackupModal();
+                } catch (error) {
+                    console.error('Errore rimozione immagini:', error);
+                    showNotification('Errore durante la rimozione delle immagini', 'error');
+                }
+            }
         }
 
         // ===== DRAG & DROP REORDER =====
-        function toggleDragReorder() {
+        async function toggleDragReorder() {
             if (!dragEnabled) {
                 sortableInstance = new Sortable(document.getElementById('recipesGrid'), {
                     animation: 300,
                     ghostClass: 'card-ghost',
                     dragClass: 'card-drag',
-                    onEnd: () => {
+                    onEnd: async () => {
                         const newOrder = [];
                         document.querySelectorAll('.card').forEach(card => {
                             const id = card.getAttribute('data-id');
-                            const recipe = recipes.find(r => r.id === id);
+                            const recipe = recipes.find(r => r && r.id === id);
                             if (recipe) newOrder.push(recipe);
                         });
+                        
+                        // Aggiorna l'ordine in IndexedDB
+                        for (let i = 0; i < newOrder.length; i++) {
+                            newOrder[i].order = i;
+                            await saveRecipeToDB(newOrder[i]);
+                        }
+                        
                         recipes = newOrder;
-                        localStorage.setItem('recipes', JSON.stringify(recipes));
                         showNotification('Ordine aggiornato', 'success');
                     }
                 });
@@ -2944,50 +3425,12 @@
             }
         }
 
-        // ===== VOICE CONTROL =====
-        function initVoiceControl() {
-            if (!('webkitSpeechRecognition' in window)) {
-                showNotification('Riconoscimento vocale non supportato', 'error');
-                return;
-            }
-            
-            const recognition = new webkitSpeechRecognition();
-            recognition.lang = 'it-IT';
-            recognition.continuous = false;
-            
-            recognition.onstart = () => {
-                showNotification('🎤 Ascolto...', 'info');
-            };
-            
-            recognition.onresult = (event) => {
-                const command = event.results[0][0].transcript.toLowerCase();
-                
-                if (command.includes('cerca')) {
-                    const term = command.replace('cerca', '').trim();
-                    document.getElementById('searchInput').value = term;
-                    currentSearchTerm = term;
-                    loadRecipes();
-                } else if (command.includes('nuova')) {
-                    openAddModal();
-                } else if (command.includes('timer')) {
-                    const match = command.match(/\d+/);
-                    if (match) {
-                        cookingTimer.startTimer(parseInt(match[0]), 'Generico');
-                    }
-                } else if (command.includes('importa')) {
-                    openImportModal();
-                }
-            };
-            
-            recognition.start();
-        }
-
         // ===== STATISTICHE UPDATE =====
         function updateStats() {
-            document.getElementById('totalRecipes').textContent = recipes.length;
-            document.getElementById('totalCategories').textContent = [...new Set(recipes.map(r => r.category))].length;
-            document.getElementById('totalLinks').textContent = recipes.filter(r => r.links && r.links.length > 0).length;
-            document.getElementById('totalPhotos').textContent = recipes.filter(r => r.image && r.image !== '').length;
+            document.getElementById('totalRecipes').textContent = Array.isArray(recipes) ? recipes.length : 0;
+            document.getElementById('totalCategories').textContent = Array.isArray(recipes) ? [...new Set(recipes.map(r => r ? r.category : null).filter(c => c))].length : 0;
+            document.getElementById('totalLinks').textContent = Array.isArray(recipes) ? recipes.filter(r => r && r.links && r.links.length > 0).length : 0;
+            document.getElementById('totalPhotos').textContent = Array.isArray(recipes) ? recipes.filter(r => r && r.image && r.image !== '').length : 0;
         }
 
         // ===== NOTIFICHE =====
@@ -3022,6 +3465,18 @@
                 setTimeout(() => notification.remove(), 300);
             }, 3000);
         }
+
+        // ===== FUNZIONE DI DEBUG PER FORZARE RICARICO =====
+        async function forceReloadRecipes() {
+            console.log('🔄 Forzatura ricarico ricette...');
+            recipes = await getAllRecipesFromDB();
+            updateUI();
+            console.log('✅ Ricarico completato, ricette trovate:', recipes.length);
+        }
+
+        // Esponi le funzioni di debug globalmente
+        window.forceReloadRecipes = forceReloadRecipes;
+        window.recipes = recipes; // Per debug
     </script>
 </body>
 </html>
